@@ -103,14 +103,14 @@ async function verifyLicenseToken(token, publicJwk = DEFAULT_LICENSE_PUBLIC_JWK,
     };
   }
 }
-async function activateLicense(inputKey, apiUrl, deviceId, publicJwk = DEFAULT_LICENSE_PUBLIC_JWK) {
+async function activateLicense(inputKey, apiUrl, deviceId, httpPost, publicJwk = DEFAULT_LICENSE_PUBLIC_JWK) {
   const trimmed = inputKey.trim();
   if (trimmed.startsWith("SLU1.")) {
     const result = await verifyLicenseToken(trimmed, publicJwk);
     return { token: result.valid ? trimmed : "", result };
   }
   const cleanApi = apiUrl.trim().replace(/\/+$/, "");
-  if (!cleanApi) {
+  if (!cleanApi || !httpPost) {
     return {
       token: "",
       result: {
@@ -121,13 +121,12 @@ async function activateLicense(inputKey, apiUrl, deviceId, publicJwk = DEFAULT_L
     };
   }
   try {
-    const resp = await fetch(`${cleanApi}/api/license/activate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ licenseKey: trimmed, deviceId })
+    const resp = await httpPost(`${cleanApi}/api/license/activate`, {
+      licenseKey: trimmed,
+      deviceId
     });
-    const data = await resp.json();
-    if (!resp.ok || !data.token) {
+    const data = resp.json;
+    if (resp.status < 200 || resp.status >= 300 || !data.token) {
       return {
         token: "",
         result: {
@@ -891,7 +890,7 @@ function rewriteYamlFrontmatter(frontmatter, migration, ctx) {
     let updatedLine = line;
     updatedLine = updatedLine.replace(
       /(!?\[\[)([^\]]+)(\]\])/g,
-      (whole, open, inner, close) => {
+      (whole, open2, inner, close) => {
         const pipe = inner.indexOf("|");
         const escapedPipe = pipe > 0 && inner[pipe - 1] === "\\";
         const destEnd = pipe < 0 ? inner.length : escapedPipe ? pipe - 1 : pipe;
@@ -901,7 +900,7 @@ function rewriteYamlFrontmatter(frontmatter, migration, ctx) {
           return whole;
         const spacing = dest.startsWith(" ") ? " " : "";
         const aliasPart = pipe < 0 ? "" : inner.slice(destEnd);
-        const nextWhole = `${open}${spacing}${rewritten}${aliasPart}${close}`;
+        const nextWhole = `${open2}${spacing}${rewritten}${aliasPart}${close}`;
         details.push({
           sourceFile: ctx.sourcePath,
           lineNumber: i + 1,
@@ -919,13 +918,13 @@ function rewriteYamlFrontmatter(frontmatter, migration, ctx) {
         const innerVal = quoted.slice(1, -1);
         const replaced = innerVal.replace(
           /(!?\[(?:[^\]\\]|\\.)*\]\()(<[^>]*>|[^\s)]+)(\s+(?:"[^"]*"|'[^']*'))?(\))/g,
-          (whole, open, wrappedDest, title, close) => {
+          (whole, open2, wrappedDest, title, close) => {
             const wrapped = wrappedDest.startsWith("<") && wrappedDest.endsWith(">");
             const dest = wrapped ? wrappedDest.slice(1, -1) : wrappedDest;
             const rewritten = rewriteDestination(dest, ctx, migration, true, false);
             if (!rewritten)
               return whole;
-            const nextWhole = `${open}${wrapped ? `<${rewritten}>` : rewritten}${title ?? ""}${close}`;
+            const nextWhole = `${open2}${wrapped ? `<${rewritten}>` : rewritten}${title ?? ""}${close}`;
             details.push({
               sourceFile: ctx.sourcePath,
               lineNumber: i + 1,
@@ -952,7 +951,7 @@ function rewriteWikiInBody(body, protectedSpans, migration, ctx, lineOffset) {
   const regex = /(!?\[\[)([^\]]+)(\]\])/g;
   const content = body.replace(
     regex,
-    (whole, open, inner, close, offset) => {
+    (whole, open2, inner, close, offset) => {
       if (isInsideSpans(offset, protectedSpans))
         return whole;
       if (offset > 0 && body[offset - 1] === "\\")
@@ -966,11 +965,11 @@ function rewriteWikiInBody(body, protectedSpans, migration, ctx, lineOffset) {
         return whole;
       const spacing = destination.startsWith(" ") ? " " : "";
       const aliasPart = pipe < 0 ? "" : inner.slice(destEnd);
-      const nextWhole = `${open}${spacing}${updated}${aliasPart}${close}`;
+      const nextWhole = `${open2}${spacing}${updated}${aliasPart}${close}`;
       details.push({
         sourceFile: ctx.sourcePath,
         lineNumber: lineOffset + getLineNumberAt(body, offset),
-        linkKind: open.startsWith("!") ? "wiki-embed" : "wiki",
+        linkKind: open2.startsWith("!") ? "wiki-embed" : "wiki",
         oldRaw: whole,
         newRaw: nextWhole
       });
@@ -984,7 +983,7 @@ function rewriteMarkdownInlineInBody(body, protectedSpans, migration, ctx, lineO
   const regex = /(!?\[(?:[^\]\\]|\\.)*\]\()(<[^>]*>|[^\s)]+)(\s+(?:"[^"]*"|'[^']*'))?(\))/g;
   const content = body.replace(
     regex,
-    (whole, open, wrappedDest, title, close, offset) => {
+    (whole, open2, wrappedDest, title, close, offset) => {
       if (isInsideSpans(offset, protectedSpans))
         return whole;
       if (offset > 0 && body[offset - 1] === "\\")
@@ -994,11 +993,11 @@ function rewriteMarkdownInlineInBody(body, protectedSpans, migration, ctx, lineO
       const updated = rewriteDestination(destination, ctx, migration, true, false);
       if (!updated)
         return whole;
-      const nextWhole = `${open}${wrapped ? `<${updated}>` : updated}${title ?? ""}${close}`;
+      const nextWhole = `${open2}${wrapped ? `<${updated}>` : updated}${title ?? ""}${close}`;
       details.push({
         sourceFile: ctx.sourcePath,
         lineNumber: lineOffset + getLineNumberAt(body, offset),
-        linkKind: open.startsWith("!") ? "markdown-embed" : "markdown",
+        linkKind: open2.startsWith("!") ? "markdown-embed" : "markdown",
         oldRaw: whole,
         newRaw: nextWhole
       });
@@ -2687,23 +2686,21 @@ var EN = {
   linkCanvasFile: "Canvas File Node",
   linkCanvasText: "Canvas Text Card"
 };
-function resolveLocale(setting) {
+function resolveLocale(setting, obsidianLang) {
   if (setting === "zh" || setting === "en")
     return setting;
+  if (obsidianLang) {
+    return obsidianLang.toLowerCase().startsWith("zh") ? "zh" : "en";
+  }
   try {
-    const stored = typeof window !== "undefined" ? window.localStorage?.getItem("language") : null;
-    if (stored && stored.toLowerCase().startsWith("zh"))
-      return "zh";
-    if (stored && stored.toLowerCase().startsWith("en"))
-      return "en";
     const navLang = typeof navigator !== "undefined" ? navigator.language : "zh";
     return navLang.toLowerCase().startsWith("zh") ? "zh" : "en";
   } catch {
     return "zh";
   }
 }
-function createTranslator(setting) {
-  const locale = resolveLocale(setting);
+function createTranslator(setting, obsidianLang) {
+  const locale = resolveLocale(setting, obsidianLang);
   const dict = locale === "en" ? EN : ZH;
   return (key, params) => {
     let text = dict[key] ?? ZH[key];
@@ -2804,7 +2801,7 @@ var LinkUpdateResultModal = class extends import_obsidian.Modal {
       text: this.t("modalResultSubtitle")
     });
     if (allMigrations.length > 0) {
-      contentEl.createEl("h4", { text: this.t("modalMigrationsHeading") });
+      contentEl.createDiv({ cls: "slu-section-heading", text: this.t("modalMigrationsHeading") });
       const ul = contentEl.createEl("ul", { cls: "slu-migration-list" });
       for (const m of allMigrations) {
         const li = ul.createEl("li");
@@ -2824,7 +2821,7 @@ var LinkUpdateResultModal = class extends import_obsidian.Modal {
         li.createSpan({ cls: "slu-badge", text: m.reason });
       }
     }
-    contentEl.createEl("h4", { text: this.t("modalDetailsHeading") });
+    contentEl.createDiv({ cls: "slu-section-heading", text: this.t("modalDetailsHeading") });
     for (const [filePath, items] of grouped.entries()) {
       const groupEl = contentEl.createDiv({ cls: "slu-file-group" });
       const headerEl = groupEl.createDiv({ cls: "slu-file-header" });
@@ -2876,8 +2873,7 @@ function showPersistentResultNotice(app, report, t, onOpenDetails, onUndo) {
   const wrapper = document.createElement("div");
   wrapper.className = "slu-persistent-notice";
   const title = document.createElement("div");
-  title.style.fontWeight = "600";
-  title.style.marginBottom = "4px";
+  title.className = "slu-notice-title";
   title.textContent = t("summaryUpdated", {
     files: report.fileCount,
     links: report.linkCount
@@ -2891,13 +2887,11 @@ function showPersistentResultNotice(app, report, t, onOpenDetails, onUndo) {
     lines.push(t("noticeMoreItems", { count: report.details.length - previewLimit }));
   }
   const body = document.createElement("div");
-  body.style.fontSize = "0.85em";
-  body.style.marginBottom = "8px";
+  body.className = "slu-notice-body";
   body.textContent = lines.join("\n");
   wrapper.appendChild(body);
   const btnRow = document.createElement("div");
-  btnRow.style.display = "flex";
-  btnRow.style.gap = "6px";
+  btnRow.className = "slu-notice-actions";
   const detailBtn = document.createElement("button");
   detailBtn.textContent = t("btnViewDetails");
   detailBtn.addEventListener("click", () => {
@@ -2950,11 +2944,7 @@ var MigrationConfirmModal = class extends import_obsidian.Modal {
     for (const item of this.candidates) {
       const box = contentEl.createDiv({ cls: "slu-candidate-box" });
       const topRow = box.createDiv({ cls: "slu-file-header" });
-      const label = topRow.createEl("label");
-      label.style.display = "flex";
-      label.style.alignItems = "center";
-      label.style.gap = "8px";
-      label.style.cursor = "pointer";
+      const label = topRow.createEl("label", { cls: "slu-confirm-label" });
       const checkbox = label.createEl("input", { type: "checkbox" });
       checkbox.checked = this.selectedIds.has(item.id);
       checkbox.addEventListener("change", () => {
@@ -2973,8 +2963,7 @@ var MigrationConfirmModal = class extends import_obsidian.Modal {
           links: item.affectedLinksCount
         })
       });
-      const reasonRow = box.createDiv();
-      reasonRow.style.marginTop = "6px";
+      const reasonRow = box.createDiv({ cls: "slu-reason-row" });
       reasonRow.createSpan({ cls: "slu-badge", text: m.reason });
       const previewEl = box.createDiv({ cls: "slu-detail-list" });
       for (const d of item.previewDetails.slice(0, 4)) {
@@ -3088,11 +3077,7 @@ var VaultHealthCheckModal = class extends import_obsidian.Modal {
         const listEl = groupEl.createDiv({ cls: "slu-detail-list" });
         for (const item of items) {
           const itemEl = listEl.createDiv({ cls: "slu-detail-item" });
-          const topRow = itemEl.createDiv();
-          topRow.style.display = "flex";
-          topRow.style.alignItems = "center";
-          topRow.style.gap = "6px";
-          topRow.style.flexWrap = "wrap";
+          const topRow = itemEl.createDiv({ cls: "slu-health-row" });
           if (item.candidates.length > 0) {
             const cb = topRow.createEl("input", { type: "checkbox" });
             cb.checked = this.selectedMap.has(item.id);
@@ -3105,7 +3090,7 @@ var VaultHealthCheckModal = class extends import_obsidian.Modal {
             });
           }
           const statusKey = item.status === "unique" ? "healthStatusUnique" : item.status === "ambiguous" ? "healthStatusAmbiguous" : "healthStatusOrphaned";
-          const statusBadge = topRow.createSpan({
+          topRow.createSpan({
             cls: `slu-badge slu-status-${item.status}`,
             text: this.t(statusKey)
           });
@@ -3126,8 +3111,7 @@ var VaultHealthCheckModal = class extends import_obsidian.Modal {
             rawRow.createSpan({ text: "  \u2192  " });
             rawRow.createSpan({ cls: "slu-new-link", text: destStr });
           } else if (item.candidates.length > 1) {
-            const selectRow = itemEl.createDiv();
-            selectRow.style.marginTop = "4px";
+            const selectRow = itemEl.createDiv({ cls: "slu-select-row" });
             selectRow.createSpan({
               cls: "slu-summary-subtitle",
               text: this.t("healthTargetSelect") + " "
@@ -3202,7 +3186,7 @@ var ProUpgradeModal = class extends import_obsidian.Modal {
     if (this.purchaseUrl) {
       const buyBtn = actions.createEl("button", { text: this.t("btnBuyPro") });
       buyBtn.addEventListener("click", () => {
-        window.open(this.purchaseUrl, "_blank");
+        open(this.purchaseUrl, "_blank");
       });
     }
     const settingsBtn = actions.createEl("button", {
@@ -3247,14 +3231,7 @@ var DiagnosticLogModal = class extends import_obsidian.Modal {
       cls: "slu-summary-subtitle",
       text: this.t("logSubtitle")
     });
-    const pre = contentEl.createEl("pre");
-    pre.style.maxHeight = "45vh";
-    pre.style.overflow = "auto";
-    pre.style.padding = "10px";
-    pre.style.borderRadius = "6px";
-    pre.style.backgroundColor = "var(--background-secondary)";
-    pre.style.fontSize = "0.82em";
-    pre.style.whiteSpace = "pre-wrap";
+    const pre = contentEl.createEl("pre", { cls: "slu-log-pre" });
     pre.textContent = logs.length > 0 ? logs.join("\n") : this.t("logEmpty");
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const copyBtn = actions.createEl("button", { text: this.t("btnCopyLogs") });
@@ -3337,7 +3314,7 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
     this.isReady = false;
     this.lastActivePath = null;
     this.t = (key, params) => {
-      return createTranslator(this.settings.language)(key, params);
+      return createTranslator(this.settings.language, (0, import_obsidian2.getLanguage)())(key, params);
     };
   }
   async onload() {
@@ -3452,7 +3429,7 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
           const prev = this.lastActivePath;
           const pendingTimer = this.timers.get(prev);
           if (pendingTimer !== void 0) {
-            window.clearTimeout(pendingTimer);
+            clearTimeout(pendingTimer);
             this.timers.delete(prev);
           }
           void this.processModify(prev);
@@ -3487,14 +3464,14 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
       });
     });
     this.registerInterval(
-      window.setInterval(() => {
+      setInterval(() => {
         this.engine.expireQueues();
       }, 5e3)
     );
   }
   onunload() {
     for (const timer of this.timers.values()) {
-      window.clearTimeout(timer);
+      clearTimeout(timer);
     }
     this.timers.clear();
   }
@@ -3507,7 +3484,17 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
     const { token, result } = await activateLicense(
       rawKey,
       this.settings.licenseApiUrl,
-      deviceId
+      deviceId,
+      async (url, body) => {
+        const res = await (0, import_obsidian2.requestUrl)({
+          url,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          throw: false
+        });
+        return { status: res.status, json: res.json ?? {} };
+      }
     );
     if (result.valid && token) {
       this.settings.licenseToken = token;
@@ -3530,12 +3517,12 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
   getStableDeviceId() {
     const key = "slu_device_id";
     try {
-      let id = window.localStorage.getItem(key);
-      if (!id) {
-        id = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
-        window.localStorage.setItem(key, id);
-      }
-      return id;
+      const existing = this.app.loadLocalStorage(key);
+      if (existing)
+        return existing;
+      const generated = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
+      this.app.saveLocalStorage(key, generated);
+      return generated;
     } catch {
       return "obsidian-device";
     }
@@ -3564,19 +3551,15 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
   }
   openProUpgradeModal() {
     new ProUpgradeModal(this.app, this.t, this.settings.purchaseUrl, () => {
-      const setting = this.app.setting;
-      if (setting) {
-        setting.open();
-        setting.openTabById(this.manifest.id);
-      }
+      new import_obsidian2.Notice(this.t("settingsLicenseKeyDesc"));
     }).open();
   }
   scheduleModify(path, delayMs = 350) {
     const existing = this.timers.get(path);
     if (existing !== void 0) {
-      window.clearTimeout(existing);
+      clearTimeout(existing);
     }
-    const timer = window.setTimeout(() => {
+    const timer = setTimeout(() => {
       this.timers.delete(path);
       void this.processModify(path);
     }, delayMs);
@@ -3685,8 +3668,7 @@ var SmartLinkUpdaterSettingTab = class extends import_obsidian2.PluginSettingTab
     const t = this.plugin.t;
     const isPro = this.plugin.licenseStatus.tier === "pro";
     containerEl.empty();
-    containerEl.createEl("h2", { text: t("settingsTitle") });
-    containerEl.createEl("h3", { text: t("settingsLicenseHeading") });
+    new import_obsidian2.Setting(containerEl).setName(t("settingsLicenseHeading")).setHeading();
     const planDesc = isPro ? t("settingsPlanPro", {
       email: this.plugin.licenseStatus.payload?.email ?? "Pro",
       keyId: this.plugin.licenseStatus.payload?.keyId ?? "-"
@@ -3723,7 +3705,7 @@ var SmartLinkUpdaterSettingTab = class extends import_obsidian2.PluginSettingTab
         })
       );
     }
-    containerEl.createEl("h3", { text: t("settingsGeneralHeading") });
+    new import_obsidian2.Setting(containerEl).setName(t("settingsGeneralHeading")).setHeading();
     new import_obsidian2.Setting(containerEl).setName(t("settingsLang")).setDesc(t("settingsLangDesc")).addDropdown(
       (dropdown) => dropdown.addOption("auto", "Auto").addOption("zh", "\u7B80\u4F53\u4E2D\u6587").addOption("en", "English").setValue(this.plugin.settings.language).onChange(async (value) => {
         this.plugin.settings.language = value;
@@ -3743,7 +3725,7 @@ var SmartLinkUpdaterSettingTab = class extends import_obsidian2.PluginSettingTab
         await this.plugin.saveSettings();
       })
     );
-    containerEl.createEl("h3", { text: t("settingsProFeaturesHeading") });
+    new import_obsidian2.Setting(containerEl).setName(t("settingsProFeaturesHeading")).setHeading();
     const proLabel = (label) => isPro ? label : `${t("settingsProBadge")} ${label}`;
     const addProToggle = (name, desc, getVal, setVal) => {
       new import_obsidian2.Setting(containerEl).setName(proLabel(name)).setDesc(desc).addToggle(
@@ -3796,7 +3778,7 @@ var SmartLinkUpdaterSettingTab = class extends import_obsidian2.PluginSettingTab
         await this.plugin.saveSettings();
       })
     );
-    containerEl.createEl("h3", { text: t("settingsTuningHeading") });
+    new import_obsidian2.Setting(containerEl).setName(t("settingsTuningHeading")).setHeading();
     new import_obsidian2.Setting(containerEl).setName(t("settingsWindow")).setDesc(t("settingsWindowDesc")).addSlider(
       (slider) => slider.setLimits(10, 300, 10).setValue(this.plugin.settings.migrationWindowSeconds).setDynamicTooltip().onChange(async (value) => {
         this.plugin.settings.migrationWindowSeconds = value;

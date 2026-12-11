@@ -107,6 +107,11 @@ export async function verifyLicenseToken(
   }
 }
 
+export type HttpPostJson = (
+  url: string,
+  body: Record<string, unknown>,
+) => Promise<{ status: number; json: Record<string, unknown> }>;
+
 /**
  * Exchange a short server key via your VPS API for a signed offline `SLU1.*` token,
  * or directly validate an already-signed `SLU1.*` token offline.
@@ -115,6 +120,7 @@ export async function activateLicense(
   inputKey: string,
   apiUrl: string,
   deviceId: string,
+  httpPost?: HttpPostJson,
   publicJwk: JsonWebKey = DEFAULT_LICENSE_PUBLIC_JWK,
 ): Promise<{ token: string; result: LicenseVerificationResult }> {
   const trimmed = inputKey.trim();
@@ -124,7 +130,7 @@ export async function activateLicense(
   }
 
   const cleanApi = apiUrl.trim().replace(/\/+$/, "");
-  if (!cleanApi) {
+  if (!cleanApi || !httpPost) {
     return {
       token: "",
       result: {
@@ -136,13 +142,12 @@ export async function activateLicense(
   }
 
   try {
-    const resp = await fetch(`${cleanApi}/api/license/activate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ licenseKey: trimmed, deviceId }),
+    const resp = await httpPost(`${cleanApi}/api/license/activate`, {
+      licenseKey: trimmed,
+      deviceId,
     });
-    const data = (await resp.json()) as { token?: string; error?: string };
-    if (!resp.ok || !data.token) {
+    const data = resp.json as { token?: string; error?: string };
+    if (resp.status < 200 || resp.status >= 300 || !data.token) {
       return {
         token: "",
         result: {

@@ -1,6 +1,6 @@
 {
   "name": "smart-link-updater",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Obsidian plugin that tracks heading and block migrations across notes and updates all internal link formats with confirmation and undo.",
   "scripts": {

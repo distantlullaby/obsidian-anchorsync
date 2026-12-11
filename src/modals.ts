@@ -93,7 +93,7 @@ export class LinkUpdateResultModal extends Modal {
     });
 
     if (allMigrations.length > 0) {
-      contentEl.createEl("h4", { text: this.t("modalMigrationsHeading") });
+      contentEl.createDiv({ cls: "slu-section-heading", text: this.t("modalMigrationsHeading") });
       const ul = contentEl.createEl("ul", { cls: "slu-migration-list" });
       for (const m of allMigrations) {
         const li = ul.createEl("li");
@@ -114,7 +114,7 @@ export class LinkUpdateResultModal extends Modal {
       }
     }
 
-    contentEl.createEl("h4", { text: this.t("modalDetailsHeading") });
+    contentEl.createDiv({ cls: "slu-section-heading", text: this.t("modalDetailsHeading") });
 
     for (const [filePath, items] of grouped.entries()) {
       const groupEl = contentEl.createDiv({ cls: "slu-file-group" });
@@ -181,8 +181,7 @@ export function showPersistentResultNotice(
   wrapper.className = "slu-persistent-notice";
 
   const title = document.createElement("div");
-  title.style.fontWeight = "600";
-  title.style.marginBottom = "4px";
+  title.className = "slu-notice-title";
   title.textContent = t("summaryUpdated", {
     files: report.fileCount,
     links: report.linkCount,
@@ -198,14 +197,12 @@ export function showPersistentResultNotice(
   }
 
   const body = document.createElement("div");
-  body.style.fontSize = "0.85em";
-  body.style.marginBottom = "8px";
+  body.className = "slu-notice-body";
   body.textContent = lines.join("\n");
   wrapper.appendChild(body);
 
   const btnRow = document.createElement("div");
-  btnRow.style.display = "flex";
-  btnRow.style.gap = "6px";
+  btnRow.className = "slu-notice-actions";
 
   const detailBtn = document.createElement("button");
   detailBtn.textContent = t("btnViewDetails");
@@ -271,11 +268,7 @@ export class MigrationConfirmModal extends Modal {
     for (const item of this.candidates) {
       const box = contentEl.createDiv({ cls: "slu-candidate-box" });
       const topRow = box.createDiv({ cls: "slu-file-header" });
-      const label = topRow.createEl("label");
-      label.style.display = "flex";
-      label.style.alignItems = "center";
-      label.style.gap = "8px";
-      label.style.cursor = "pointer";
+      const label = topRow.createEl("label", { cls: "slu-confirm-label" });
 
       const checkbox = label.createEl("input", { type: "checkbox" });
       checkbox.checked = this.selectedIds.has(item.id);
@@ -299,8 +292,7 @@ export class MigrationConfirmModal extends Modal {
         }),
       });
 
-      const reasonRow = box.createDiv();
-      reasonRow.style.marginTop = "6px";
+      const reasonRow = box.createDiv({ cls: "slu-reason-row" });
       reasonRow.createSpan({ cls: "slu-badge", text: m.reason });
 
       const previewEl = box.createDiv({ cls: "slu-detail-list" });
@@ -435,11 +427,7 @@ export class VaultHealthCheckModal extends Modal {
         const listEl = groupEl.createDiv({ cls: "slu-detail-list" });
         for (const item of items) {
           const itemEl = listEl.createDiv({ cls: "slu-detail-item" });
-          const topRow = itemEl.createDiv();
-          topRow.style.display = "flex";
-          topRow.style.alignItems = "center";
-          topRow.style.gap = "6px";
-          topRow.style.flexWrap = "wrap";
+          const topRow = itemEl.createDiv({ cls: "slu-health-row" });
 
           if (item.candidates.length > 0) {
             const cb = topRow.createEl("input", { type: "checkbox" });
@@ -457,11 +445,10 @@ export class VaultHealthCheckModal extends Modal {
               : item.status === "ambiguous"
                 ? "healthStatusAmbiguous"
                 : "healthStatusOrphaned";
-          const statusBadge = topRow.createSpan({
+          topRow.createSpan({
             cls: `slu-badge slu-status-${item.status}`,
             text: this.t(statusKey),
           });
-          void statusBadge;
           topRow.createSpan({
             cls: "slu-badge",
             text: formatLinkKindLocalized(item.linkKind, this.t),
@@ -484,8 +471,7 @@ export class VaultHealthCheckModal extends Modal {
             rawRow.createSpan({ text: "  →  " });
             rawRow.createSpan({ cls: "slu-new-link", text: destStr });
           } else if (item.candidates.length > 1) {
-            const selectRow = itemEl.createDiv();
-            selectRow.style.marginTop = "4px";
+            const selectRow = itemEl.createDiv({ cls: "slu-select-row" });
             selectRow.createSpan({
               cls: "slu-summary-subtitle",
               text: this.t("healthTargetSelect") + " ",
@@ -576,7 +562,7 @@ export class ProUpgradeModal extends Modal {
     if (this.purchaseUrl) {
       const buyBtn = actions.createEl("button", { text: this.t("btnBuyPro") });
       buyBtn.addEventListener("click", () => {
-        window.open(this.purchaseUrl, "_blank");
+        open(this.purchaseUrl, "_blank");
       });
     }
 
@@ -632,14 +618,7 @@ export class DiagnosticLogModal extends Modal {
       text: this.t("logSubtitle"),
     });
 
-    const pre = contentEl.createEl("pre");
-    pre.style.maxHeight = "45vh";
-    pre.style.overflow = "auto";
-    pre.style.padding = "10px";
-    pre.style.borderRadius = "6px";
-    pre.style.backgroundColor = "var(--background-secondary)";
-    pre.style.fontSize = "0.82em";
-    pre.style.whiteSpace = "pre-wrap";
+    const pre = contentEl.createEl("pre", { cls: "slu-log-pre" });
     pre.textContent = logs.length > 0 ? logs.join("\n") : this.t("logEmpty");
 
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });

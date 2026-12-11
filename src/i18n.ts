@@ -260,12 +260,12 @@ const EN: typeof ZH = {
 
 export type I18nKey = keyof typeof ZH;
 
-export function resolveLocale(setting: LanguageSetting): ResolvedLocale {
+export function resolveLocale(setting: LanguageSetting, obsidianLang?: string): ResolvedLocale {
   if (setting === "zh" || setting === "en") return setting;
+  if (obsidianLang) {
+    return obsidianLang.toLowerCase().startsWith("zh") ? "zh" : "en";
+  }
   try {
-    const stored = typeof window !== "undefined" ? window.localStorage?.getItem("language") : null;
-    if (stored && stored.toLowerCase().startsWith("zh")) return "zh";
-    if (stored && stored.toLowerCase().startsWith("en")) return "en";
     const navLang = typeof navigator !== "undefined" ? navigator.language : "zh";
     return navLang.toLowerCase().startsWith("zh") ? "zh" : "en";
   } catch {
@@ -273,8 +273,8 @@ export function resolveLocale(setting: LanguageSetting): ResolvedLocale {
   }
 }
 
-export function createTranslator(setting: LanguageSetting) {
-  const locale = resolveLocale(setting);
+export function createTranslator(setting: LanguageSetting, obsidianLang?: string) {
+  const locale = resolveLocale(setting, obsidianLang);
   const dict = locale === "en" ? EN : ZH;
   return (key: I18nKey, params?: Record<string, string | number>): string => {
     let text = dict[key] ?? ZH[key];

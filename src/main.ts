@@ -6,6 +6,8 @@ import {
   PluginSettingTab,
   Setting,
   TFile,
+  getLanguage,
+  requestUrl,
 } from "obsidian";
 import { SmartLinkUpdaterEngine } from "./engine";
 import { I18nKey, createTranslator } from "./i18n";
@@ -85,7 +87,7 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
   private lastActivePath: string | null = null;
 
   t = (key: I18nKey, params?: Record<string, string | number>): string => {
-    return createTranslator(this.settings.language)(key, params);
+    return createTranslator(this.settings.language, getLanguage())(key, params);
   };
 
   async onload(): Promise<void> {
@@ -213,7 +215,7 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
           const prev = this.lastActivePath;
           const pendingTimer = this.timers.get(prev);
           if (pendingTimer !== undefined) {
-            window.clearTimeout(pendingTimer);
+            clearTimeout(pendingTimer);
             this.timers.delete(prev);
           }
           void this.processModify(prev);
@@ -253,15 +255,15 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
     });
 
     this.registerInterval(
-      window.setInterval(() => {
+      setInterval(() => {
         this.engine.expireQueues();
-      }, 5000),
+      }, 5000) as unknown as number,
     );
   }
 
   onunload(): void {
     for (const timer of this.timers.values()) {
-      window.clearTimeout(timer);
+      clearTimeout(timer);
     }
     this.timers.clear();
   }
@@ -277,6 +279,16 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
       rawKey,
       this.settings.licenseApiUrl,
       deviceId,
+      async (url, body) => {
+        const res = await requestUrl({
+          url,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          throw: false,
+        });
+        return { status: res.status, json: (res.json ?? {}) as Record<string, unknown> };
+      },
     );
     if (result.valid && token) {
       this.settings.licenseToken = token;
@@ -301,12 +313,11 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
   private getStableDeviceId(): string {
     const key = "slu_device_id";
     try {
-      let id = window.localStorage.getItem(key);
-      if (!id) {
-        id = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
-        window.localStorage.setItem(key, id);
-      }
-      return id;
+      const existing = this.app.loadLocalStorage(key) as string | null;
+      if (existing) return existing;
+      const generated = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
+      this.app.saveLocalStorage(key, generated);
+      return generated;
     } catch {
       return "obsidian-device";
     }
@@ -338,23 +349,19 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
 
   openProUpgradeModal(): void {
     new ProUpgradeModal(this.app, this.t, this.settings.purchaseUrl, () => {
-      const setting = (this.app as unknown as { setting?: { open: () => void; openTabById: (id: string) => void } }).setting;
-      if (setting) {
-        setting.open();
-        setting.openTabById(this.manifest.id);
-      }
+      new Notice(this.t("settingsLicenseKeyDesc"));
     }).open();
   }
 
   private scheduleModify(path: string, delayMs = 350): void {
     const existing = this.timers.get(path);
     if (existing !== undefined) {
-      window.clearTimeout(existing);
+      clearTimeout(existing);
     }
-    const timer = window.setTimeout(() => {
+    const timer = setTimeout(() => {
       this.timers.delete(path);
       void this.processModify(path);
-    }, delayMs);
+    }, delayMs) as unknown as number;
     this.timers.set(path, timer);
   }
 
@@ -468,10 +475,9 @@ class SmartLinkUpdaterSettingTab extends PluginSettingTab {
     const isPro = this.plugin.licenseStatus.tier === "pro";
 
     containerEl.empty();
-    containerEl.createEl("h2", { text: t("settingsTitle") });
 
     // --- License / Plan Section ---
-    containerEl.createEl("h3", { text: t("settingsLicenseHeading") });
+    new Setting(containerEl).setName(t("settingsLicenseHeading")).setHeading();
 
     const planDesc = isPro
       ? t("settingsPlanPro", {
@@ -534,7 +540,7 @@ class SmartLinkUpdaterSettingTab extends PluginSettingTab {
     }
 
     // --- General & Language ---
-    containerEl.createEl("h3", { text: t("settingsGeneralHeading") });
+    new Setting(containerEl).setName(t("settingsGeneralHeading")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settingsLang"))
@@ -579,7 +585,7 @@ class SmartLinkUpdaterSettingTab extends PluginSettingTab {
       );
 
     // --- Pro Features ---
-    containerEl.createEl("h3", { text: t("settingsProFeaturesHeading") });
+    new Setting(containerEl).setName(t("settingsProFeaturesHeading")).setHeading();
     const proLabel = (label: string) => (isPro ? label : `${t("settingsProBadge")} ${label}`);
 
     const addProToggle = (
@@ -651,7 +657,7 @@ class SmartLinkUpdaterSettingTab extends PluginSettingTab {
       );
 
     // --- Tuning & Index ---
-    containerEl.createEl("h3", { text: t("settingsTuningHeading") });
+    new Setting(containerEl).setName(t("settingsTuningHeading")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settingsWindow"))
