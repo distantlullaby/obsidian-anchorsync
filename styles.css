@@ -1,0 +1,121 @@
+.slu-modal .modal-content {
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+.slu-summary-banner {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background-color: var(--background-secondary);
+  border-left: 4px solid var(--interactive-accent);
+  margin-bottom: 14px;
+}
+
+.slu-summary-title {
+  font-size: 1.05em;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.slu-summary-subtitle {
+  font-size: 0.9em;
+  color: var(--text-muted);
+}
+
+.slu-migration-list {
+  margin: 10px 0 14px 0;
+  padding-left: 18px;
+  font-size: 0.92em;
+}
+
+.slu-file-group {
+  margin-bottom: 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.slu-file-header {
+  padding: 8px 12px;
+  background-color: var(--background-secondary);
+  font-weight: 600;
+  font-size: 0.92em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.slu-detail-list {
+  padding: 6px 12px;
+}
+
+.slu-detail-item {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--background-modifier-border);
+  font-size: 0.88em;
+}
+
+.slu-detail-item:last-child {
+  border-bottom: none;
+}
+
+.slu-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.78em;
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+  margin-right: 6px;
+}
+
+.slu-diff-line {
+  font-family: var(--font-monospace);
+  font-size: 0.9em;
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.slu-old-link {
+  color: var(--text-error);
+  text-decoration: line-through;
+}
+
+.slu-new-link {
+  color: var(--text-success);
+}
+
+.slu-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.slu-candidate-box {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  margin-bottom: 10px;
+}
+
+.slu-persistent-notice {
+  white-space: pre-wrap;
+}
+
+.slu-status-unique {
+  color: var(--text-success);
+  font-weight: 600;
+}
+
+.slu-status-ambiguous {
+  color: var(--text-warning);
+  font-weight: 600;
+}
+
+.slu-status-orphaned {
+  color: var(--text-error);
+  font-weight: 600;
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist-test/
+.license-keys/
+data.json
+.DS_Store

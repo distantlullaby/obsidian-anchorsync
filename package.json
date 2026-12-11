@@ -1,0 +1,19 @@
+{
+  "name": "smart-link-updater",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Obsidian plugin that tracks heading and block migrations across notes and updates all internal link formats with confirmation and undo.",
+  "scripts": {
+    "dev": "esbuild src/main.ts --bundle --external:obsidian --outfile=main.js --format=cjs --platform=browser --watch",
+    "build": "esbuild src/main.ts --bundle --external:obsidian --outfile=main.js --format=cjs --platform=browser",
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild tests/engine.test.ts --bundle --platform=node --format=esm --outfile=dist-test/engine.test.mjs && node --test dist-test/engine.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.20.0",
+    "obsidian": "latest",
+    "typescript": "^5.0.0"
+  }
+}

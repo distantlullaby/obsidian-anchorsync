@@ -1,0 +1,10 @@
+{
+  "id": "smart-link-updater",
+  "name": "AnchorSync",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Automatically update Wiki, Markdown, YAML, and Canvas links when moving headings or block IDs across notes.",
+  "author": "distantlullaby",
+  "authorUrl": "https://anchorsync.microglowclub.com",
+  "isDesktopOnly": false
+}
