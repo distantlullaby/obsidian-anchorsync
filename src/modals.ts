@@ -154,11 +154,12 @@ export class LinkUpdateResultModal extends Modal {
 
     const actionsEl = contentEl.createDiv({ cls: "slu-modal-actions" });
     const undoBtn = actionsEl.createEl("button", { text: this.t("btnUndo") });
-    undoBtn.addEventListener("click", async () => {
+    undoBtn.addEventListener("click", () => {
       undoBtn.disabled = true;
       const ids = this.reports.map((r) => r.id);
-      await this.onUndoBatches(ids);
-      this.close();
+      void this.onUndoBatches(ids).then(() => {
+        this.close();
+      });
     });
 
     const closeBtn = actionsEl.createEl("button", {
@@ -176,17 +177,16 @@ export function showPersistentResultNotice(
   onOpenDetails: () => void,
   onUndo: () => Promise<void>,
 ): Notice {
-  const frag = document.createDocumentFragment();
-  const wrapper = document.createElement("div");
-  wrapper.className = "slu-persistent-notice";
+  const frag = createFragment();
+  const wrapper = frag.createDiv({ cls: "slu-persistent-notice" });
 
-  const title = document.createElement("div");
-  title.className = "slu-notice-title";
-  title.textContent = t("summaryUpdated", {
-    files: report.fileCount,
-    links: report.linkCount,
+  wrapper.createDiv({
+    cls: "slu-notice-title",
+    text: t("summaryUpdated", {
+      files: report.fileCount,
+      links: report.linkCount,
+    }),
   });
-  wrapper.appendChild(title);
 
   const previewLimit = 4;
   const lines = report.details.slice(0, previewLimit).map(
@@ -196,40 +196,30 @@ export function showPersistentResultNotice(
     lines.push(t("noticeMoreItems", { count: report.details.length - previewLimit }));
   }
 
-  const body = document.createElement("div");
-  body.className = "slu-notice-body";
-  body.textContent = lines.join("\n");
-  wrapper.appendChild(body);
+  wrapper.createDiv({
+    cls: "slu-notice-body",
+    text: lines.join("\n"),
+  });
 
-  const btnRow = document.createElement("div");
-  btnRow.className = "slu-notice-actions";
+  const btnRow = wrapper.createDiv({ cls: "slu-notice-actions" });
 
-  const detailBtn = document.createElement("button");
-  detailBtn.textContent = t("btnViewDetails");
+  const detailBtn = btnRow.createEl("button", { text: t("btnViewDetails") });
   detailBtn.addEventListener("click", () => {
     notice.hide();
     onOpenDetails();
   });
 
-  const undoBtn = document.createElement("button");
-  undoBtn.textContent = t("btnUndoShort");
-  undoBtn.addEventListener("click", async () => {
+  const undoBtn = btnRow.createEl("button", { text: t("btnUndoShort") });
+  undoBtn.addEventListener("click", () => {
     undoBtn.disabled = true;
-    await onUndo();
-    notice.hide();
+    void onUndo().then(() => {
+      notice.hide();
+    });
   });
 
-  const closeBtn = document.createElement("button");
-  closeBtn.textContent = t("btnClose");
-  closeBtn.className = "mod-cta";
+  const closeBtn = btnRow.createEl("button", { text: t("btnClose"), cls: "mod-cta" });
   closeBtn.addEventListener("click", () => notice.hide());
 
-  btnRow.appendChild(detailBtn);
-  btnRow.appendChild(undoBtn);
-  btnRow.appendChild(closeBtn);
-  wrapper.appendChild(btnRow);
-
-  frag.appendChild(wrapper);
   const notice = new Notice(frag, 0);
   void app;
   return notice;
@@ -314,24 +304,26 @@ export class MigrationConfirmModal extends Modal {
 
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const skipBtn = actions.createEl("button", { text: this.t("btnSkipAll") });
-    skipBtn.addEventListener("click", async () => {
+    skipBtn.addEventListener("click", () => {
       const allIds = this.candidates.map((c) => c.id);
-      await this.onConfirm([], allIds);
-      this.close();
+      void this.onConfirm([], allIds).then(() => {
+        this.close();
+      });
     });
 
     const confirmBtn = actions.createEl("button", {
       text: this.t("btnConfirmSelected"),
       cls: "mod-cta",
     });
-    confirmBtn.addEventListener("click", async () => {
+    confirmBtn.addEventListener("click", () => {
       confirmBtn.disabled = true;
       const selected = Array.from(this.selectedIds);
       const skipped = this.candidates
         .map((c) => c.id)
         .filter((id) => !this.selectedIds.has(id));
-      await this.onConfirm(selected, skipped);
-      this.close();
+      void this.onConfirm(selected, skipped).then(() => {
+        this.close();
+      });
     });
   }
 
@@ -498,11 +490,13 @@ export class VaultHealthCheckModal extends Modal {
 
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const rescanBtn = actions.createEl("button", { text: this.t("btnRescan") });
-    rescanBtn.addEventListener("click", async () => {
+    rescanBtn.addEventListener("click", () => {
       rescanBtn.disabled = true;
-      this.report = await this.onRescan();
-      this.initSelections();
-      this.render();
+      void this.onRescan().then((nextReport) => {
+        this.report = nextReport;
+        this.initSelections();
+        this.render();
+      });
     });
 
     const repairBtn = actions.createEl("button", {
@@ -515,14 +509,14 @@ export class VaultHealthCheckModal extends Modal {
     };
     updateRepairBtnLabel();
 
-    repairBtn.addEventListener("click", async () => {
+    repairBtn.addEventListener("click", () => {
       repairBtn.disabled = true;
       const selections: HealthFixSelection[] = [];
       for (const [itemId, candidateIndex] of this.selectedMap.entries()) {
         selections.push({ itemId, candidateIndex });
       }
       this.close();
-      await this.onApplyFixes(this.report, selections);
+      void this.onApplyFixes(this.report, selections);
     });
 
     const closeBtn = actions.createEl("button", { text: this.t("btnClose") });
@@ -562,7 +556,7 @@ export class ProUpgradeModal extends Modal {
     if (this.purchaseUrl) {
       const buyBtn = actions.createEl("button", { text: this.t("btnBuyPro") });
       buyBtn.addEventListener("click", () => {
-        open(this.purchaseUrl, "_blank");
+        window.open(this.purchaseUrl, "_blank");
       });
     }
 
@@ -623,9 +617,10 @@ export class DiagnosticLogModal extends Modal {
 
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const copyBtn = actions.createEl("button", { text: this.t("btnCopyLogs") });
-    copyBtn.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(pre.textContent ?? "");
-      new Notice(this.t("noticeLogsCopied"));
+    copyBtn.addEventListener("click", () => {
+      void navigator.clipboard.writeText(pre.textContent ?? "").then(() => {
+        new Notice(this.t("noticeLogsCopied"));
+      });
     });
 
     const clearBtn = actions.createEl("button", { text: this.t("btnClear") });

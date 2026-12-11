@@ -91,7 +91,11 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
   };
 
   async onload(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.settings = Object.assign(
+      {},
+      DEFAULT_SETTINGS,
+      (await this.loadData()) as Partial<SmartLinkUpdaterSettings> | null,
+    );
     this.licenseStatus = await verifyLicenseToken(this.settings.licenseToken);
 
     const backend = new ObsidianVaultBackend(this.app);
@@ -159,16 +163,18 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
     this.addCommand({
       id: "repair-broken-links-in-file",
       name: this.t("cmdRepairCurrent"),
-      callback: async () => {
-        const activeFile = this.app.workspace.getActiveFile();
-        if (!activeFile || activeFile.extension !== "md") {
-          new Notice(this.t("noticeOpenMdFirst"));
-          return;
-        }
-        const res = await this.engine.repairBrokenLinksInFile(activeFile.path);
-        if (!res) {
-          new Notice(this.t("noticeNoBrokenCurrent"));
-        }
+      callback: () => {
+        void (async () => {
+          const activeFile = this.app.workspace.getActiveFile();
+          if (!activeFile || activeFile.extension !== "md") {
+            new Notice(this.t("noticeOpenMdFirst"));
+            return;
+          }
+          const res = await this.engine.repairBrokenLinksInFile(activeFile.path);
+          if (!res) {
+            new Notice(this.t("noticeNoBrokenCurrent"));
+          }
+        })();
       },
     });
 
@@ -215,7 +221,7 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
           const prev = this.lastActivePath;
           const pendingTimer = this.timers.get(prev);
           if (pendingTimer !== undefined) {
-            clearTimeout(pendingTimer);
+            window.clearTimeout(pendingTimer);
             this.timers.delete(prev);
           }
           void this.processModify(prev);
@@ -255,15 +261,15 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
     });
 
     this.registerInterval(
-      setInterval(() => {
+      window.setInterval(() => {
         this.engine.expireQueues();
-      }, 5000) as unknown as number,
+      }, 5000),
     );
   }
 
   onunload(): void {
     for (const timer of this.timers.values()) {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     }
     this.timers.clear();
   }
@@ -356,12 +362,12 @@ export default class SmartLinkUpdaterPlugin extends Plugin {
   private scheduleModify(path: string, delayMs = 350): void {
     const existing = this.timers.get(path);
     if (existing !== undefined) {
-      clearTimeout(existing);
+      window.clearTimeout(existing);
     }
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       this.timers.delete(path);
       void this.processModify(path);
-    }, delayMs) as unknown as number;
+    }, delayMs);
     this.timers.set(path, timer);
   }
 
@@ -666,7 +672,6 @@ class SmartLinkUpdaterSettingTab extends PluginSettingTab {
         slider
           .setLimits(10, 300, 10)
           .setValue(this.plugin.settings.migrationWindowSeconds)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             this.plugin.settings.migrationWindowSeconds = value;
             await this.plugin.saveSettings();
@@ -680,7 +685,6 @@ class SmartLinkUpdaterSettingTab extends PluginSettingTab {
         slider
           .setLimits(0.5, 0.95, 0.05)
           .setValue(this.plugin.settings.similarityThreshold)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             this.plugin.settings.similarityThreshold = value;
             await this.plugin.saveSettings();

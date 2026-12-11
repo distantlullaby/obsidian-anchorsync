@@ -429,7 +429,7 @@ export function rewriteCanvasDocument(
 ): RewriteResult {
   let parsed: { nodes?: Array<Record<string, unknown>> };
   try {
-    parsed = JSON.parse(content);
+    parsed = JSON.parse(content) as { nodes?: Array<Record<string, unknown>> };
   } catch {
     return { content, count: 0, details: [] };
   }

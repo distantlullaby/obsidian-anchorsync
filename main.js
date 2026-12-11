@@ -298,7 +298,6 @@ function createSnapshot(content, path, referencedPaths = []) {
   const headings = [];
   for (let i = 0; i < rawHeadings.length; i++) {
     const current = rawHeadings[i];
-    const nextAnyLine = i + 1 < rawHeadings.length ? rawHeadings[i + 1].line : lines.length;
     let subtreeEndLine = lines.length;
     for (let j = i + 1; j < rawHeadings.length; j++) {
       if (rawHeadings[j].level <= current.level) {
@@ -890,7 +889,7 @@ function rewriteYamlFrontmatter(frontmatter, migration, ctx) {
     let updatedLine = line;
     updatedLine = updatedLine.replace(
       /(!?\[\[)([^\]]+)(\]\])/g,
-      (whole, open2, inner, close) => {
+      (whole, open, inner, close) => {
         const pipe = inner.indexOf("|");
         const escapedPipe = pipe > 0 && inner[pipe - 1] === "\\";
         const destEnd = pipe < 0 ? inner.length : escapedPipe ? pipe - 1 : pipe;
@@ -900,7 +899,7 @@ function rewriteYamlFrontmatter(frontmatter, migration, ctx) {
           return whole;
         const spacing = dest.startsWith(" ") ? " " : "";
         const aliasPart = pipe < 0 ? "" : inner.slice(destEnd);
-        const nextWhole = `${open2}${spacing}${rewritten}${aliasPart}${close}`;
+        const nextWhole = `${open}${spacing}${rewritten}${aliasPart}${close}`;
         details.push({
           sourceFile: ctx.sourcePath,
           lineNumber: i + 1,
@@ -918,13 +917,13 @@ function rewriteYamlFrontmatter(frontmatter, migration, ctx) {
         const innerVal = quoted.slice(1, -1);
         const replaced = innerVal.replace(
           /(!?\[(?:[^\]\\]|\\.)*\]\()(<[^>]*>|[^\s)]+)(\s+(?:"[^"]*"|'[^']*'))?(\))/g,
-          (whole, open2, wrappedDest, title, close) => {
+          (whole, open, wrappedDest, title, close) => {
             const wrapped = wrappedDest.startsWith("<") && wrappedDest.endsWith(">");
             const dest = wrapped ? wrappedDest.slice(1, -1) : wrappedDest;
             const rewritten = rewriteDestination(dest, ctx, migration, true, false);
             if (!rewritten)
               return whole;
-            const nextWhole = `${open2}${wrapped ? `<${rewritten}>` : rewritten}${title ?? ""}${close}`;
+            const nextWhole = `${open}${wrapped ? `<${rewritten}>` : rewritten}${title ?? ""}${close}`;
             details.push({
               sourceFile: ctx.sourcePath,
               lineNumber: i + 1,
@@ -951,7 +950,7 @@ function rewriteWikiInBody(body, protectedSpans, migration, ctx, lineOffset) {
   const regex = /(!?\[\[)([^\]]+)(\]\])/g;
   const content = body.replace(
     regex,
-    (whole, open2, inner, close, offset) => {
+    (whole, open, inner, close, offset) => {
       if (isInsideSpans(offset, protectedSpans))
         return whole;
       if (offset > 0 && body[offset - 1] === "\\")
@@ -965,11 +964,11 @@ function rewriteWikiInBody(body, protectedSpans, migration, ctx, lineOffset) {
         return whole;
       const spacing = destination.startsWith(" ") ? " " : "";
       const aliasPart = pipe < 0 ? "" : inner.slice(destEnd);
-      const nextWhole = `${open2}${spacing}${updated}${aliasPart}${close}`;
+      const nextWhole = `${open}${spacing}${updated}${aliasPart}${close}`;
       details.push({
         sourceFile: ctx.sourcePath,
         lineNumber: lineOffset + getLineNumberAt(body, offset),
-        linkKind: open2.startsWith("!") ? "wiki-embed" : "wiki",
+        linkKind: open.startsWith("!") ? "wiki-embed" : "wiki",
         oldRaw: whole,
         newRaw: nextWhole
       });
@@ -983,7 +982,7 @@ function rewriteMarkdownInlineInBody(body, protectedSpans, migration, ctx, lineO
   const regex = /(!?\[(?:[^\]\\]|\\.)*\]\()(<[^>]*>|[^\s)]+)(\s+(?:"[^"]*"|'[^']*'))?(\))/g;
   const content = body.replace(
     regex,
-    (whole, open2, wrappedDest, title, close, offset) => {
+    (whole, open, wrappedDest, title, close, offset) => {
       if (isInsideSpans(offset, protectedSpans))
         return whole;
       if (offset > 0 && body[offset - 1] === "\\")
@@ -993,11 +992,11 @@ function rewriteMarkdownInlineInBody(body, protectedSpans, migration, ctx, lineO
       const updated = rewriteDestination(destination, ctx, migration, true, false);
       if (!updated)
         return whole;
-      const nextWhole = `${open2}${wrapped ? `<${updated}>` : updated}${title ?? ""}${close}`;
+      const nextWhole = `${open}${wrapped ? `<${updated}>` : updated}${title ?? ""}${close}`;
       details.push({
         sourceFile: ctx.sourcePath,
         lineNumber: lineOffset + getLineNumberAt(body, offset),
-        linkKind: open2.startsWith("!") ? "markdown-embed" : "markdown",
+        linkKind: open.startsWith("!") ? "markdown-embed" : "markdown",
         oldRaw: whole,
         newRaw: nextWhole
       });
@@ -2855,11 +2854,12 @@ var LinkUpdateResultModal = class extends import_obsidian.Modal {
     }
     const actionsEl = contentEl.createDiv({ cls: "slu-modal-actions" });
     const undoBtn = actionsEl.createEl("button", { text: this.t("btnUndo") });
-    undoBtn.addEventListener("click", async () => {
+    undoBtn.addEventListener("click", () => {
       undoBtn.disabled = true;
       const ids = this.reports.map((r) => r.id);
-      await this.onUndoBatches(ids);
-      this.close();
+      void this.onUndoBatches(ids).then(() => {
+        this.close();
+      });
     });
     const closeBtn = actionsEl.createEl("button", {
       text: this.t("btnClose"),
@@ -2869,16 +2869,15 @@ var LinkUpdateResultModal = class extends import_obsidian.Modal {
   }
 };
 function showPersistentResultNotice(app, report, t, onOpenDetails, onUndo) {
-  const frag = document.createDocumentFragment();
-  const wrapper = document.createElement("div");
-  wrapper.className = "slu-persistent-notice";
-  const title = document.createElement("div");
-  title.className = "slu-notice-title";
-  title.textContent = t("summaryUpdated", {
-    files: report.fileCount,
-    links: report.linkCount
+  const frag = createFragment();
+  const wrapper = frag.createDiv({ cls: "slu-persistent-notice" });
+  wrapper.createDiv({
+    cls: "slu-notice-title",
+    text: t("summaryUpdated", {
+      files: report.fileCount,
+      links: report.linkCount
+    })
   });
-  wrapper.appendChild(title);
   const previewLimit = 4;
   const lines = report.details.slice(0, previewLimit).map(
     (d) => `\u2022 ${d.sourceFile}:${d.lineNumber}  ${d.oldRaw} \u2192 ${d.newRaw}`
@@ -2886,34 +2885,25 @@ function showPersistentResultNotice(app, report, t, onOpenDetails, onUndo) {
   if (report.details.length > previewLimit) {
     lines.push(t("noticeMoreItems", { count: report.details.length - previewLimit }));
   }
-  const body = document.createElement("div");
-  body.className = "slu-notice-body";
-  body.textContent = lines.join("\n");
-  wrapper.appendChild(body);
-  const btnRow = document.createElement("div");
-  btnRow.className = "slu-notice-actions";
-  const detailBtn = document.createElement("button");
-  detailBtn.textContent = t("btnViewDetails");
+  wrapper.createDiv({
+    cls: "slu-notice-body",
+    text: lines.join("\n")
+  });
+  const btnRow = wrapper.createDiv({ cls: "slu-notice-actions" });
+  const detailBtn = btnRow.createEl("button", { text: t("btnViewDetails") });
   detailBtn.addEventListener("click", () => {
     notice.hide();
     onOpenDetails();
   });
-  const undoBtn = document.createElement("button");
-  undoBtn.textContent = t("btnUndoShort");
-  undoBtn.addEventListener("click", async () => {
+  const undoBtn = btnRow.createEl("button", { text: t("btnUndoShort") });
+  undoBtn.addEventListener("click", () => {
     undoBtn.disabled = true;
-    await onUndo();
-    notice.hide();
+    void onUndo().then(() => {
+      notice.hide();
+    });
   });
-  const closeBtn = document.createElement("button");
-  closeBtn.textContent = t("btnClose");
-  closeBtn.className = "mod-cta";
+  const closeBtn = btnRow.createEl("button", { text: t("btnClose"), cls: "mod-cta" });
   closeBtn.addEventListener("click", () => notice.hide());
-  btnRow.appendChild(detailBtn);
-  btnRow.appendChild(undoBtn);
-  btnRow.appendChild(closeBtn);
-  wrapper.appendChild(btnRow);
-  frag.appendChild(wrapper);
   const notice = new import_obsidian.Notice(frag, 0);
   return notice;
 }
@@ -2983,21 +2973,23 @@ var MigrationConfirmModal = class extends import_obsidian.Modal {
     }
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const skipBtn = actions.createEl("button", { text: this.t("btnSkipAll") });
-    skipBtn.addEventListener("click", async () => {
+    skipBtn.addEventListener("click", () => {
       const allIds = this.candidates.map((c) => c.id);
-      await this.onConfirm([], allIds);
-      this.close();
+      void this.onConfirm([], allIds).then(() => {
+        this.close();
+      });
     });
     const confirmBtn = actions.createEl("button", {
       text: this.t("btnConfirmSelected"),
       cls: "mod-cta"
     });
-    confirmBtn.addEventListener("click", async () => {
+    confirmBtn.addEventListener("click", () => {
       confirmBtn.disabled = true;
       const selected = Array.from(this.selectedIds);
       const skipped = this.candidates.map((c) => c.id).filter((id) => !this.selectedIds.has(id));
-      await this.onConfirm(selected, skipped);
-      this.close();
+      void this.onConfirm(selected, skipped).then(() => {
+        this.close();
+      });
     });
   }
   onClose() {
@@ -3135,11 +3127,13 @@ var VaultHealthCheckModal = class extends import_obsidian.Modal {
     }
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const rescanBtn = actions.createEl("button", { text: this.t("btnRescan") });
-    rescanBtn.addEventListener("click", async () => {
+    rescanBtn.addEventListener("click", () => {
       rescanBtn.disabled = true;
-      this.report = await this.onRescan();
-      this.initSelections();
-      this.render();
+      void this.onRescan().then((nextReport) => {
+        this.report = nextReport;
+        this.initSelections();
+        this.render();
+      });
     });
     const repairBtn = actions.createEl("button", {
       text: this.t("btnRepairSelected", { count: this.selectedMap.size }),
@@ -3150,14 +3144,14 @@ var VaultHealthCheckModal = class extends import_obsidian.Modal {
       repairBtn.disabled = this.selectedMap.size === 0;
     };
     updateRepairBtnLabel();
-    repairBtn.addEventListener("click", async () => {
+    repairBtn.addEventListener("click", () => {
       repairBtn.disabled = true;
       const selections = [];
       for (const [itemId, candidateIndex] of this.selectedMap.entries()) {
         selections.push({ itemId, candidateIndex });
       }
       this.close();
-      await this.onApplyFixes(this.report, selections);
+      void this.onApplyFixes(this.report, selections);
     });
     const closeBtn = actions.createEl("button", { text: this.t("btnClose") });
     closeBtn.addEventListener("click", () => this.close());
@@ -3186,7 +3180,7 @@ var ProUpgradeModal = class extends import_obsidian.Modal {
     if (this.purchaseUrl) {
       const buyBtn = actions.createEl("button", { text: this.t("btnBuyPro") });
       buyBtn.addEventListener("click", () => {
-        open(this.purchaseUrl, "_blank");
+        window.open(this.purchaseUrl, "_blank");
       });
     }
     const settingsBtn = actions.createEl("button", {
@@ -3235,9 +3229,10 @@ var DiagnosticLogModal = class extends import_obsidian.Modal {
     pre.textContent = logs.length > 0 ? logs.join("\n") : this.t("logEmpty");
     const actions = contentEl.createDiv({ cls: "slu-modal-actions" });
     const copyBtn = actions.createEl("button", { text: this.t("btnCopyLogs") });
-    copyBtn.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(pre.textContent ?? "");
-      new import_obsidian.Notice(this.t("noticeLogsCopied"));
+    copyBtn.addEventListener("click", () => {
+      void navigator.clipboard.writeText(pre.textContent ?? "").then(() => {
+        new import_obsidian.Notice(this.t("noticeLogsCopied"));
+      });
     });
     const clearBtn = actions.createEl("button", { text: this.t("btnClear") });
     clearBtn.addEventListener("click", () => {
@@ -3318,7 +3313,11 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
     };
   }
   async onload() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.settings = Object.assign(
+      {},
+      DEFAULT_SETTINGS,
+      await this.loadData()
+    );
     this.licenseStatus = await verifyLicenseToken(this.settings.licenseToken);
     const backend = new ObsidianVaultBackend(this.app);
     this.engine = new SmartLinkUpdaterEngine(
@@ -3379,16 +3378,18 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
     this.addCommand({
       id: "repair-broken-links-in-file",
       name: this.t("cmdRepairCurrent"),
-      callback: async () => {
-        const activeFile = this.app.workspace.getActiveFile();
-        if (!activeFile || activeFile.extension !== "md") {
-          new import_obsidian2.Notice(this.t("noticeOpenMdFirst"));
-          return;
-        }
-        const res = await this.engine.repairBrokenLinksInFile(activeFile.path);
-        if (!res) {
-          new import_obsidian2.Notice(this.t("noticeNoBrokenCurrent"));
-        }
+      callback: () => {
+        void (async () => {
+          const activeFile = this.app.workspace.getActiveFile();
+          if (!activeFile || activeFile.extension !== "md") {
+            new import_obsidian2.Notice(this.t("noticeOpenMdFirst"));
+            return;
+          }
+          const res = await this.engine.repairBrokenLinksInFile(activeFile.path);
+          if (!res) {
+            new import_obsidian2.Notice(this.t("noticeNoBrokenCurrent"));
+          }
+        })();
       }
     });
     this.addCommand({
@@ -3429,7 +3430,7 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
           const prev = this.lastActivePath;
           const pendingTimer = this.timers.get(prev);
           if (pendingTimer !== void 0) {
-            clearTimeout(pendingTimer);
+            window.clearTimeout(pendingTimer);
             this.timers.delete(prev);
           }
           void this.processModify(prev);
@@ -3464,14 +3465,14 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
       });
     });
     this.registerInterval(
-      setInterval(() => {
+      window.setInterval(() => {
         this.engine.expireQueues();
       }, 5e3)
     );
   }
   onunload() {
     for (const timer of this.timers.values()) {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     }
     this.timers.clear();
   }
@@ -3557,9 +3558,9 @@ var SmartLinkUpdaterPlugin = class extends import_obsidian2.Plugin {
   scheduleModify(path, delayMs = 350) {
     const existing = this.timers.get(path);
     if (existing !== void 0) {
-      clearTimeout(existing);
+      window.clearTimeout(existing);
     }
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       this.timers.delete(path);
       void this.processModify(path);
     }, delayMs);
@@ -3780,13 +3781,13 @@ var SmartLinkUpdaterSettingTab = class extends import_obsidian2.PluginSettingTab
     );
     new import_obsidian2.Setting(containerEl).setName(t("settingsTuningHeading")).setHeading();
     new import_obsidian2.Setting(containerEl).setName(t("settingsWindow")).setDesc(t("settingsWindowDesc")).addSlider(
-      (slider) => slider.setLimits(10, 300, 10).setValue(this.plugin.settings.migrationWindowSeconds).setDynamicTooltip().onChange(async (value) => {
+      (slider) => slider.setLimits(10, 300, 10).setValue(this.plugin.settings.migrationWindowSeconds).onChange(async (value) => {
         this.plugin.settings.migrationWindowSeconds = value;
         await this.plugin.saveSettings();
       })
     );
     new import_obsidian2.Setting(containerEl).setName(t("settingsSimilarity")).setDesc(t("settingsSimilarityDesc")).addSlider(
-      (slider) => slider.setLimits(0.5, 0.95, 0.05).setValue(this.plugin.settings.similarityThreshold).setDynamicTooltip().onChange(async (value) => {
+      (slider) => slider.setLimits(0.5, 0.95, 0.05).setValue(this.plugin.settings.similarityThreshold).onChange(async (value) => {
         this.plugin.settings.similarityThreshold = value;
         await this.plugin.saveSettings();
       })

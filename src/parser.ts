@@ -189,7 +189,6 @@ export function createSnapshot(
   const headings: Target[] = [];
   for (let i = 0; i < rawHeadings.length; i++) {
     const current = rawHeadings[i];
-    const nextAnyLine = i + 1 < rawHeadings.length ? rawHeadings[i + 1].line : lines.length;
     let subtreeEndLine = lines.length;
     for (let j = i + 1; j < rawHeadings.length; j++) {
       if (rawHeadings[j].level <= current.level) {
